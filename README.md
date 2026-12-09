@@ -41,7 +41,8 @@ GITHUB_APP_ID=...
 and the App's key in `github-app-key.pem`, readable by uid 65532 (`chown 65532 github-app-key.pem`). Then `docker compose up -d`.
 
 Other settings: `DISCORD_TAG` (default `GitHub`), `GITHUB_REPO` (default `ReCasaOS/CasaOS`),
-`GITHUB_FILES_REPO` (default `ReCasaOS/discord-files`, `-` keeps images as links), `POLL_EVERY` (default `60s`), `STATE_FILE` (default `/data/state.json`).
+`GITHUB_FILES_REPO` (default `ReCasaOS/discord-files`, `-` keeps images as links), `POLL_EVERY` (default `60s`), `STATE_FILE` (default `/data/state.json`),
+`DISCORD_FOLLOWERS` (Discord user IDs, comma separated, added to every new #help thread so they get all its replies; Discord shows "added X to the thread" in it).
 `GITHUB_TOKEN` can replace the App for a local try; comments are then posted as the token's owner.
 
 The state file holds which thread goes with which issue. Losing it does not reopen issues,

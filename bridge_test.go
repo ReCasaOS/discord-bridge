@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,7 @@ type fakeDiscord struct {
 	starters map[string]*discordgo.Message
 	sent     []string // "thread: content"
 	archived []string
+	added    []string // "thread:user"
 	failSend bool
 	nextID   int
 }
@@ -55,6 +57,21 @@ func (f *fakeDiscord) ChannelEditComplex(ch string, d *discordgo.ChannelEdit, _ 
 }
 
 func (f *fakeDiscord) ThreadJoin(string, ...discordgo.RequestOption) error { return nil }
+
+func (f *fakeDiscord) ThreadMemberAdd(thread, user string, _ ...discordgo.RequestOption) error {
+	f.added = append(f.added, thread+":"+user)
+	return nil
+}
+
+func TestFollowersAreAddedToForumThreadsOnly(t *testing.T) {
+	b, fd, _ := setup(t)
+	b.followers = []string{"42", "43"}
+	b.follow(&discordgo.Channel{ID: "200", ParentID: "100"})
+	b.follow(&discordgo.Channel{ID: "201", ParentID: "999"})
+	if want := []string{"200:42", "200:43"}; !slices.Equal(fd.added, want) {
+		t.Fatalf("added %v, want %v", fd.added, want)
+	}
+}
 
 // fakeGitHub records what the bridge posts and serves the comments and closed issues a test sets.
 type fakeGitHub struct {

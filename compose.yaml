@@ -8,6 +8,7 @@ services:
       DISCORD_FORUM_ID: ${DISCORD_FORUM_ID:?the #help forum channel ID}
       GITHUB_APP_ID: ${GITHUB_APP_ID:?the GitHub App ID}
       GITHUB_APP_KEY_FILE: /run/secrets/github-app-key
+      DISCORD_FOLLOWERS: ${DISCORD_FOLLOWERS:-}
     secrets:
       - github-app-key
     volumes:
