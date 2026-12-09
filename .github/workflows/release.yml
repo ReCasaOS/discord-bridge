@@ -1,0 +1,46 @@
+name: release
+
+# Builds the image and pushes it to GHCR when a version tag is pushed:
+# ghcr.io/recasaos/discord-bridge, tagged with the git tag and, for a final release, `latest`.
+# Only the built-in GITHUB_TOKEN is used.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Tag must be on main
+        env:
+          TAG_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git merge-base --is-ancestor "$TAG_SHA" origin/main || { echo "tagged commit is not on main" >&2; exit 1; }
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Build and push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tags=(-t "$image:$VERSION")
+          # A pre-release tag (v1.2.0-rc1) must not move `latest`.
+          case "$VERSION" in *-*) ;; *) tags+=(-t "$image:latest") ;; esac
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$VERSION" "${tags[@]}" .
+          docker push --all-tags "$image"

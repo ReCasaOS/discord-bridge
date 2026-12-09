@@ -1,0 +1,19 @@
+# Runs next to the relay. Secrets stay in .env and the key file, never in git.
+services:
+  discord-bridge:
+    image: ghcr.io/recasaos/discord-bridge:latest
+    restart: unless-stopped
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN:?the bot token}
+      DISCORD_FORUM_ID: ${DISCORD_FORUM_ID:?the #help forum channel ID}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:?the GitHub App ID}
+      GITHUB_APP_KEY_FILE: /run/secrets/github-app-key
+    secrets:
+      - github-app-key
+    volumes:
+      - state:/data
+secrets:
+  github-app-key:
+    file: ./github-app-key.pem
+volumes:
+  state:
