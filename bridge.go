@@ -20,6 +20,7 @@ type discordAPI interface {
 	ChannelMessageSendComplex(channelID string, data *discordgo.MessageSend, options ...discordgo.RequestOption) (*discordgo.Message, error)
 	ChannelEditComplex(channelID string, data *discordgo.ChannelEdit, options ...discordgo.RequestOption) (*discordgo.Channel, error)
 	ThreadJoin(id string, options ...discordgo.RequestOption) error
+	ThreadMemberAdd(threadID, memberID string, options ...discordgo.RequestOption) error
 }
 
 // bridge is driven by a single goroutine (see main): every method runs alone, never two at once.
@@ -31,6 +32,20 @@ type bridge struct {
 	tag   string // the moderators-only tag that links a thread
 	files string // owner/name of the repository images are copied to; empty: images stay links
 	wait  func(time.Duration)
+
+	followers []string // Discord user IDs added to every new #help thread, so they get all its replies
+}
+
+// follow adds the followers to a thread just opened in the forum. A failure is only logged.
+func (b *bridge) follow(ch *discordgo.Channel) {
+	if ch == nil || ch.ParentID != b.forum {
+		return
+	}
+	for _, u := range b.followers {
+		if err := b.dc.ThreadMemberAdd(ch.ID, u); err != nil {
+			log.Printf("thread %s: add follower %s: %v", ch.ID, u, err)
+		}
+	}
 }
 
 var noMentions = &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}}

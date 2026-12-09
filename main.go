@@ -73,14 +73,20 @@ func main() {
 	if files == "-" {
 		files = ""
 	}
-	b := &bridge{dc: dg, gh: gh, st: st, forum: forum, tag: tag, files: files, wait: time.Sleep}
+	b := &bridge{dc: dg, gh: gh, st: st, forum: forum, tag: tag, files: files, wait: time.Sleep,
+		followers: strings.Fields(strings.ReplaceAll(os.Getenv("DISCORD_FOLLOWERS"), ",", " "))}
 
 	// discordgo calls handlers concurrently: one queue and one worker keep issues from being opened
 	// twice and comments in order.
 	work := make(chan func() error, 256)
 	dg.AddHandler(func(_ *discordgo.Session, e *discordgo.ThreadCreate) {
-		ch := e.Channel
-		work <- func() error { return b.onThread(ch, true) }
+		ch, isNew := e.Channel, e.NewlyCreated // also fires when the bot is added to an old thread
+		work <- func() error {
+			if isNew {
+				b.follow(ch)
+			}
+			return b.onThread(ch, true)
+		}
 	})
 	dg.AddHandler(func(_ *discordgo.Session, e *discordgo.ThreadUpdate) {
 		ch := e.Channel
