@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ type bridge struct {
 	st    *state
 	forum string // the #help forum channel
 	tag   string // the moderators-only tag that links a thread
+	files string // owner/name of the repository images are copied to; empty: images stay links
 	wait  func(time.Duration)
 }
 
@@ -48,7 +50,7 @@ func (b *bridge) onThread(ch *discordgo.Channel, created bool) error {
 	if err != nil {
 		return err
 	}
-	is, err := b.gh.createIssue(issueTitle(ch.Name), issueBody(starter, threadURL))
+	is, err := b.gh.createIssue(issueTitle(ch.Name), issueBody(starter, threadURL, b.attach(ch.ID, ch.ID, threadURL)))
 	if err != nil {
 		return fmt.Errorf("thread %s: %w", ch.ID, err)
 	}
@@ -109,7 +111,29 @@ func (b *bridge) onMessage(m *discordgo.Message) error {
 	if strings.TrimSpace(m.Content) == "" && len(m.Attachments) == 0 {
 		return nil
 	}
-	return b.gh.addComment(l.Issue, commentBody(m, messageURL(m.GuildID, m.ChannelID, m.ID)))
+	url := messageURL(m.GuildID, m.ChannelID, m.ID)
+	return b.gh.addComment(l.Issue, commentBody(m, url, b.attach(m.ChannelID, m.ID, url)))
+}
+
+const maxImage = 10 << 20
+
+var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// attach copies images into the files repository, where GitHub keeps them, and shows them in place.
+// Other files, and any image that could not be copied, are named with a link to Discord.
+func (b *bridge) attach(thread, msg, url string) attach {
+	return func(a *discordgo.MessageAttachment) string {
+		if b.files == "" || !strings.HasPrefix(a.ContentType, "image/") || a.Size > maxImage {
+			return fileLink(a, url)
+		}
+		path := fmt.Sprintf("%s/%s-%s-%s", thread, msg, a.ID, unsafeName.ReplaceAllString(a.Filename, "_"))
+		raw, err := b.gh.upload(b.files, path, a.URL, maxImage)
+		if err != nil {
+			log.Printf("thread %s: image %s not copied: %v", thread, a.ID, err)
+			return fileLink(a, url)
+		}
+		return fmt.Sprintf("![%s](%s)", strings.NewReplacer("[", "", "]", "").Replace(a.Filename), raw)
+	}
 }
 
 // poll copies new GitHub comments into their threads and archives threads whose issue was closed.

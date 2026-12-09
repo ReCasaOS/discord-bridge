@@ -9,6 +9,9 @@ Links threads of the ReCasaOS Discord `#help` forum to GitHub issues, when a mod
   Messages written before the notice stay on Discord.
 - Comments on the issue are copied into the thread every minute. When the issue is closed, the thread is told and archived.
 
+Images (up to 10 MB) are copied into the public repository `ReCasaOS/discord-files` and shown in the issue:
+Discord's own file links expire after a day.
+
 Threads without the tag are never read or copied.
 
 ## What it does not do
@@ -16,7 +19,7 @@ Threads without the tag are never read or copied.
 - Edits and deletions are not copied, in either direction.
 - Messages written while the bridge is down are not caught up.
 - A reopened issue does not unarchive its thread.
-- Attachments are named in the issue with a link to the Discord message, not copied: Discord's file links expire.
+- Files other than images (up to 10 MB) are named with a link to the Discord message, not copied.
 
 ## Setup
 
@@ -24,8 +27,8 @@ Threads without the tag are never read or copied.
 Invite it with the permissions View Channels, Send Messages in Threads, Read Message History and Manage Threads (to archive).
 In the `#help` forum, add a tag named `GitHub` with *Only allow moderators to apply this tag*.
 
-**GitHub**: a GitHub App with the repository permission *Issues: Read and write*, no webhook,
-installed on `ReCasaOS/CasaOS` only. Download its private key.
+**GitHub**: a GitHub App with the repository permissions *Issues: Read and write* and *Contents: Read and write*, no webhook,
+installed on `ReCasaOS/CasaOS` and `ReCasaOS/discord-files` only. Download its private key.
 
 **Run** (next to the relay, see `compose.yaml`), with a `.env` file holding:
 
@@ -38,7 +41,7 @@ GITHUB_APP_ID=...
 and the App's key in `github-app-key.pem`, readable by uid 65532 (`chown 65532 github-app-key.pem`). Then `docker compose up -d`.
 
 Other settings: `DISCORD_TAG` (default `GitHub`), `GITHUB_REPO` (default `ReCasaOS/CasaOS`),
-`POLL_EVERY` (default `60s`), `STATE_FILE` (default `/data/state.json`).
+`GITHUB_FILES_REPO` (default `ReCasaOS/discord-files`, `-` keeps images as links), `POLL_EVERY` (default `60s`), `STATE_FILE` (default `/data/state.json`).
 `GITHUB_TOKEN` can replace the App for a local try; comments are then posted as the token's owner.
 
 The state file holds which thread goes with which issue. Losing it does not reopen issues,

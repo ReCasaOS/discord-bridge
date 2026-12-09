@@ -64,17 +64,25 @@ type fakeGitHub struct {
 	list     []comment
 	closed   []issue
 	queries  []string
+	uploads  map[string][]byte
 }
 
 func (g *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	var in map[string]string
-	if r.Method == http.MethodPost {
+	if r.Method == http.MethodPost || r.Method == http.MethodPut {
 		b, _ := io.ReadAll(r.Body)
 		json.Unmarshal(b, &in)
 	}
 	switch {
+	case r.URL.Path == "/img.png":
+		w.Write([]byte("PNGDATA"))
+	case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/repos/o/files/contents/"):
+		path := strings.TrimPrefix(r.URL.Path, "/repos/o/files/contents/")
+		data, _ := base64.StdEncoding.DecodeString(in["content"])
+		g.uploads[path] = data
+		fmt.Fprintf(w, `{"content":{"download_url":"https://raw.example/%s"}}`, path)
 	case r.Method == http.MethodPost && r.URL.Path == "/repos/o/r/issues":
 		g.issues = append(g.issues, in)
 		n := len(g.issues) + 40
@@ -95,7 +103,7 @@ func (g *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func setup(t *testing.T) (*bridge, *fakeDiscord, *fakeGitHub) {
-	fg := &fakeGitHub{comments: map[int][]string{}}
+	fg := &fakeGitHub{comments: map[int][]string{}, uploads: map[string][]byte{}}
 	srv := httptest.NewServer(fg)
 	t.Cleanup(srv.Close)
 	st, err := loadState(filepath.Join(t.TempDir(), "state.json"))
@@ -104,9 +112,12 @@ func setup(t *testing.T) (*bridge, *fakeDiscord, *fakeGitHub) {
 	}
 	fd := &fakeDiscord{starters: map[string]*discordgo.Message{}}
 	b := &bridge{dc: fd, gh: &gitHub{api: srv.URL, repo: "o/r", token: "t", http: srv.Client()}, st: st,
-		forum: "100", tag: "7", wait: func(time.Duration) {}}
+		forum: "100", tag: "7", files: "o/files", wait: func(time.Duration) {}}
+	imgURL = srv.URL + "/img.png"
 	return b, fd, fg
 }
+
+var imgURL string
 
 func thread(tags ...string) *discordgo.Channel {
 	return &discordgo.Channel{ID: "1000", GuildID: "9", ParentID: "100", Name: "Backup fails @here", AppliedTags: tags}
@@ -252,5 +263,33 @@ func TestAppJWTVerifies(t *testing.T) {
 	}
 	if string(claims) != `{"exp":1000540,"iat":999940,"iss":"123"}` {
 		t.Fatalf("claims %s", claims)
+	}
+}
+
+func TestImagesAreCopiedToGitHub(t *testing.T) {
+	b, _, fg := setup(t)
+	b.st.Threads["1000"] = &link{Issue: 41, Notice: "5001"}
+	m := &discordgo.Message{ID: "6000", ChannelID: "1000", GuildID: "9", Content: "see", Author: &discordgo.User{Username: "bob"},
+		Attachments: []*discordgo.MessageAttachment{
+			{ID: "1", Filename: "my shot [1].png", ContentType: "image/png", URL: imgURL, Size: 7},
+			{ID: "2", Filename: "log.txt", ContentType: "text/plain", URL: imgURL, Size: 7},
+			{ID: "3", Filename: "gone.png", ContentType: "image/png", URL: imgURL + "x", Size: 7},
+			{ID: "4", Filename: "huge.png", ContentType: "image/png", URL: imgURL, Size: maxImage + 1},
+		}}
+	if err := b.onMessage(m); err != nil {
+		t.Fatal(err)
+	}
+	got := fg.comments[41][0]
+	if string(fg.uploads["1000/6000-1-my_shot_1_.png"]) != "PNGDATA" || len(fg.uploads) != 1 {
+		t.Fatalf("uploads: %v", fg.uploads)
+	}
+	for _, want := range []string{"![my shot 1.png](https://raw.example/1000/6000-1-my_shot_1_.png)", "`log.txt` ([on Discord]", "`gone.png` ([on Discord]", "`huge.png` ([on Discord]"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("comment lacks %q:\n%s", want, got)
+		}
+	}
+	b.files = ""
+	if b.onMessage(&discordgo.Message{ID: "6001", ChannelID: "1000", Author: m.Author, Attachments: m.Attachments[:1]}); len(fg.uploads) != 1 {
+		t.Fatal("without a files repository, images stay links")
 	}
 }
