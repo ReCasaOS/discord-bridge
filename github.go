@@ -165,6 +165,36 @@ func (g *gitHub) addComment(number int, body string) error {
 	return g.do(http.MethodPost, fmt.Sprintf("/repos/%s/issues/%d/comments", g.repo, number), map[string]string{"body": body}, nil)
 }
 
+// upload fetches a file (a Discord attachment, its link still fresh) and commits it to repo at path.
+// It returns the file's raw address, which GitHub shows in an issue.
+func (g *gitHub) upload(repo, path, from string, max int64) (string, error) {
+	res, err := g.http.Get(from)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("download: %s", res.Status)
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, max+1))
+	if err != nil {
+		return "", err
+	}
+	if int64(len(data)) > max {
+		return "", errors.New("file too large")
+	}
+	var out struct {
+		Content struct {
+			DownloadURL string `json:"download_url"`
+		} `json:"content"`
+	}
+	in := map[string]string{"message": "Add " + path, "content": base64.StdEncoding.EncodeToString(data)}
+	if err := g.do(http.MethodPut, "/repos/"+repo+"/contents/"+path, in, &out); err != nil {
+		return "", err
+	}
+	return out.Content.DownloadURL, nil
+}
+
 // commentsSince lists the repository's issue and pull request comments updated since t, oldest first.
 // shortcut: one page of 100 per poll, enough for a minute of this repository; page through if it ever is not.
 func (g *gitHub) commentsSince(t string) ([]comment, error) {

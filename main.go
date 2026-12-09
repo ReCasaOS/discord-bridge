@@ -69,7 +69,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	b := &bridge{dc: dg, gh: gh, st: st, forum: forum, tag: tag, wait: time.Sleep}
+	files := env("GITHUB_FILES_REPO", "ReCasaOS/discord-files")
+	if files == "-" {
+		files = ""
+	}
+	b := &bridge{dc: dg, gh: gh, st: st, forum: forum, tag: tag, files: files, wait: time.Sleep}
 
 	// discordgo calls handlers concurrently: one queue and one worker keep issues from being opened
 	// twice and comments in order.

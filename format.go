@@ -36,30 +36,37 @@ func messageURL(guild, channel, id string) string {
 	return fmt.Sprintf("https://discord.com/channels/%s/%s/%s", guild, channel, id)
 }
 
-// text is the message as GitHub will show it. Discord's attachment links are signed and expire,
-// so files are named and the reader is sent to the message on Discord.
-func text(m *discordgo.Message, url string) string {
+// attach turns one attachment into the markdown GitHub shows.
+type attach func(a *discordgo.MessageAttachment) string
+
+// fileLink names a file and sends the reader to the message on Discord: Discord's own file links expire.
+func fileLink(a *discordgo.MessageAttachment, url string) string {
+	return fmt.Sprintf("📎 `%s` ([on Discord](%s))", strings.ReplaceAll(a.Filename, "`", ""), url)
+}
+
+// text is the message as GitHub will show it.
+func text(m *discordgo.Message, att attach) string {
 	var b strings.Builder
 	b.WriteString(defuse(m.ContentWithMentionsReplaced()))
 	for _, a := range m.Attachments {
-		fmt.Fprintf(&b, "\n\n📎 `%s` ([on Discord](%s))", strings.ReplaceAll(a.Filename, "`", ""), url)
+		b.WriteString("\n\n" + att(a))
 	}
 	return strings.TrimSpace(b.String())
 }
 
 func issueTitle(thread string) string { return cut(defuse(thread), 256) }
 
-func issueBody(starter *discordgo.Message, threadURL string) string {
+func issueBody(starter *discordgo.Message, threadURL string, att attach) string {
 	who, body := "someone", "_The first message of this thread is no longer on Discord._"
 	if starter != nil {
-		who, body = defuse(author(starter)), text(starter, threadURL)
+		who, body = defuse(author(starter)), text(starter, att)
 	}
 	return fmt.Sprintf("%s\n\n---\n_Brought over from the [ReCasaOS Discord](%s) by a moderator. Thread started by **%s**. "+
 		"Replies here and on Discord are copied to each other._\n%s", body, threadURL, who, marker)
 }
 
-func commentBody(m *discordgo.Message, url string) string {
-	return fmt.Sprintf("**%s** [on Discord](%s):\n\n%s\n%s", defuse(author(m)), url, text(m, url), marker)
+func commentBody(m *discordgo.Message, url string, att attach) string {
+	return fmt.Sprintf("**%s** [on Discord](%s):\n\n%s\n%s", defuse(author(m)), url, text(m, att), marker)
 }
 
 var htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
